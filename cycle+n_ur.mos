@@ -1,6 +1,3 @@
-model GenCycleFormulation
-uses 'mmxprs', 'mmsystem','mmjobs'
-
 ! Find k-antiresolving multisets
 ! Article: On the (k,l)-multiset anonymity measure for social graphs
 ! Authors: Alejandro Estrada-Moreno (1),  Elena Fernandez (2), Dorota Kuziak (2), Manuel Munoz-Marquez (2), Rolando Trujillo-Rasua (1), and Ismael G. Yero (3)
@@ -9,6 +6,9 @@ uses 'mmxprs', 'mmsystem','mmjobs'
 ! (3) Departamento de Matematicas, Universidad de Cadiz, Algeciras Campus, Spain ismael.gonzalez@uca.es
 !
 ! As it stands the number of nodes in cycle, and k are read from the console.
+
+model GenCycleFormulation
+uses 'mmxprs', 'mmsystem','mmjobs'
 
 declarations
 	n: integer

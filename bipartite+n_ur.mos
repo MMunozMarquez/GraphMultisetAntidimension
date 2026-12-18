@@ -1,0 +1,196 @@
+! Find k-antiresolving multisets
+! Article: On the (k,l)-multiset anonymity measure for social graphs
+! Authors: Alejandro Estrada-Moreno (1),  Elena Fernandez (2), Dorota Kuziak (2), Manuel Munoz-Marquez (2), Rolando Trujillo-Rasua (1), and Ismael G. Yero (3)
+! (1) Departament d'Enginyeria Informatica i Matematiques, Universitat Rovira i Virgili, Campus Sescelades, Spain {alejandro.estrada, rolando.trujillo}@urv.cat
+! (2) Departamento de Estadistica e Investigacion Operativa, Universidad de Cadiz, Spain {elena.fernandez,dorota.kuziak,manuel.munoz}@uca.es
+! (3) Departamento de Matematicas, Universidad de Cadiz, Algeciras Campus, Spain ismael.gonzalez@uca.es
+!
+! As it stands the number of nodes in cycle, and k are read from the console.
+
+model GenBipartiteFormulation
+uses 'mmxprs', 'mmsystem','mmjobs'
+
+! As it stands the number of nodes left, right, and k are read from the console.
+
+declarations
+	n: integer
+	max_r: integer
+	n_filas: integer	! Number of rows
+	n_columnas: integer	! Number of columns
+	k: integer		! parameter of k-antiresolving sets (minimum number of elements in the classes)
+end-declarations
+
+writeln('Number of nodes left: ')
+read(n_filas)
+writeln('Number of nodes left: ', n_filas)
+writeln('Number of nodes right: ')
+read(n_columnas)
+writeln('Number of nodes right: ', n_columnas)
+writeln('Value of k: ')
+read(k)
+writeln('Value of k: ', k)
+
+n:=n_filas+n_columnas
+max_r:=integer(n/k)
+writeln('max_r=', max_r)
+
+declarations
+	V=1..n		! indices of vertices
+	C=1..max_r	! indices of classes
+	num_edges: integer	! number of edges
+end-declarations
+
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
+declarations
+Edge: array(range) of record
+		i: integer
+		j: integer
+	end-record
+end-declarations
+declarations
+arco: array(Arcos:range) of record
+		o: integer
+		d: integer
+	end-record
+end-declarations
+
+
+! Generates a bipartite graph.
+
+num_arcos:=0
+num_edges:=0
+
+num_edges:=1
+num_arcos:=1
+forall(i in 1..n_filas, j in 1..n_columnas) do
+		Edge(num_edges).i:=i
+		Edge(num_edges).j:=j
+		arco(num_arcos).o:=i
+		arco(num_arcos).d:=j
+		arco(num_arcos+1).o:=j
+		arco(num_arcos+1).d:=i
+		num_edges:=num_edges+1
+		num_arcos:=num_arcos+2
+end-do
+
+
+declarations
+	Edges=1.. num_edges
+	K_r=1.. n_filas
+	K_t=1.. n_columnas
+end-declarations
+
+
+! Computes distances between pairs of vertices d(., .)
+
+declarations
+	d:array(V, V) of integer
+end-declarations
+
+forall(nodo1, nodo2 in V| nodo1<>nodo2) do
+		if((nodo1<=n_filas and nodo2<=n_filas) or (nodo1>n_filas and nodo2>n_filas)) then
+			d(nodo1, nodo2):=2
+		else
+			d(nodo1, nodo2):=1
+		end-if
+end-do
+
+
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
+
+! Formulation
+declarations
+	s: array(V) of mpvar			! Vertices in set S
+	t: array(V, V) of mpvar			! t(u,v)=1 iff v in class with representative u
+	class: array(V,C) of mpvar		! Auxiliary variables to label clases and identify their representatives
+	rep: array(V) of mpvar
+	n_ur: array(V,1..2) of mpvar
+
+	R2: linctr		! Labels of constraints
+	R3: array(V) of linctr
+	R4: array(V) of linctr
+end-declarations
+
+
+R2:=sum(u in V)s(u)>=1		! Constraints (2)
+
+forall(u in V) do
+	R3(u):=s(u)+sum(v in V|v<=u)t(v,u)=1		! Constraints (3)
+	forall(v in V| v<=u) do
+		t(v,u)+s(v)<=1				! Constraints (3')
+	end-do
+	R4(u):=sum(v in V|v>u)t(u,v)>=(k-1)*t(u,u)	! Constraints (4)
+end-do
+
+! Def n_ur
+forall(u in V) do
+	n_ur(u,1)=sum(v in V|d(u,v)=1)s(v)
+	n_ur(u,2)=sum(v in V|d(u,v)=2)s(v)
+end-do
+forall(u,v in V|v>u) do
+	n_ur(u,1)>=n_ur(v,1)-n*(1-t(u,v))
+	n_ur(v,1)>=n_ur(u,1)-n*(1-t(u,v))
+	n_ur(u,2)>=n_ur(v,2)-n*(1-t(u,v))
+	n_ur(v,2)>=n_ur(u,2)-n*(1-t(u,v))
+end-do
+
+
+forall(u in V) do
+	 t(u,u)=rep(u)	!To identify the representative of each class
+	 sum(c in C)class(u,c)=rep(u)
+	 sum(v in V| v>u)t(u,v)<=(k-1)*class(u,1)+(n-k)*(1-class(u,1))
+end-do
+sum(u in V) class(u,1)=1
+
+
+FO:=sum(u in V)s(u)			!Objective function
+
+forall(u in V)s(u) is_binary
+forall(u,v in V)t(u,v) is_binary
+forall(u in V)rep(u) is_binary
+forall(u in V, c in C)class(u,c) is_binary
+
+starttime:= gettime
+
+minimize(FO)
+cpu:=gettime-starttime 
+
+
+! To output solutions
+
+writeln('Cardinality of S ', getobjval)
+writeln('Vertices of S: ')
+forall(u in V) do
+	if(getsol(s(u))>0.5) then
+		write(u, ' ')
+	end-if
+end-do
+writeln
+writeln('Classes ')
+forall(u in V|getsol(t(u,u))>0.5) do
+	write(u, ': ')
+	forall(v in V) do
+		if(getsol(t(u,v))>0.5 or getsol(t(v,u))>0.5) then
+			write(v, ', ')
+		end-if
+	end-do
+	writeln
+end-do 
+writeln('Representatives of classes: ')
+forall(u in V) do
+	if(getsol(rep(u))>0.5) then
+		write(u, ' ')
+	end-if
+end-do
+writeln
+writeln('smallest class: ')
+forall(u in V) do
+	if(getsol(class(u,1))>0.5) then
+		writeln(u)
+	end-if
+end-do
+
+end-model
+
