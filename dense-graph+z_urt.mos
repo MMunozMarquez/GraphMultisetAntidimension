@@ -1,0 +1,297 @@
+! Find k-antiresolving multisets
+! Article: On the (k,l)-multiset anonymity measure for social graphs
+! Authors: Alejandro Estrada-Moreno (1),  Elena Fernandez (2), Dorota Kuziak (2), Manuel Munoz-Marquez (2), Rolando Trujillo-Rasua (1), and Ismael G. Yero (3)
+! (1) Departament d'Enginyeria Informatica i Matematiques, Universitat Rovira i Virgili, Campus Sescelades, Spain {alejandro.estrada, rolando.trujillo}@urv.cat
+! (2) Departamento de Estadistica e Investigacion Operativa, Universidad de Cadiz, Spain {elena.fernandez,dorota.kuziak,manuel.munoz}@uca.es
+! (3) Departamento de Matematicas, Universidad de Cadiz, Algeciras Campus, Spain ismael.gonzalez@uca.es
+!
+! As it stands the number of nodes, the number of edges to remove, and k are read from the console.
+
+model GenDenseGraphFormulation
+uses 'mmxprs', 'mmsystem','mmjobs'
+
+declarations
+	n_grado: integer
+	max_r: integer
+	n : integer		! Number of rows
+	k: integer		! parameter of k-antiresolving sets (minimum number of elements in the classes)
+	tau: integer	
+	seed: integer	
+end-declarations
+
+writeln('Number of nodes : ')
+read(n)
+writeln('Number of nodes : ', n)
+writeln('Number of edges to remove: ')
+read(tau)
+writeln('Number of edges to remove: ', tau)
+n_grado:=n-tau
+writeln('Maximun degree: ', n_grado)
+writeln('Value of k:')
+read(k)
+writeln('Value of k: ', k)
+
+seed:=135797531
+setrandseed(seed)
+
+max_r:=integer(n/k)-1
+writeln('max_r=', max_r)
+
+declarations
+	V=1..n		! indices of vertices
+	C=1..max_r	! indices of classes
+	R=1..max_r ! number of distances
+	num_edges: integer	! number of edges
+end-declarations
+
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+! Define graph and distances
+declarations
+	Edge: array(range) of record
+		i: integer
+		j: integer 
+		end-record
+	dist: array(V,V) of integer
+	d:array(V, V) of integer
+end-declarations
+
+declarations
+	repe: array(V) of boolean
+	grado: array(V) of integer
+	link: array(V, V) of boolean
+	cand: array(V) of integer
+end-declarations
+
+num_edges:=0
+forall(i,j in V) do
+	dist(i,j):=99999999
+	d(i,j):=99999999
+end-do
+
+forall(i in V) grado(i):=n-1
+forall(i,j in V|i<j) do
+	link(i,j):=true
+end-do
+forall(i in V|grado(i)>n_grado) do
+	n_cand:=0
+	forall(j in V)	cand(j):=0
+	forall(j in V) do
+		if(grado(i)< n_grado or j<i and not link(j,i)) or (j>i and not link(i,j))then
+		 repe(j):=true
+		else
+		 repe(j):=false
+		 n_cand:=n_cand+1
+		 cand(n_cand):=j
+		end-if
+	end-do
+	repe(i):=true
+	index:=1
+	while(index<tau) do
+		jj:=integer(round((n_cand*random)+0.5))
+		ii:=cand(jj)
+			if(ii<i) then
+				link(ii,i):=false
+			else
+				link(i,ii):=false
+			end-if
+			repe(ii):=true
+			grado(ii):=grado(ii)-1
+			grado(i):=grado(i)-1
+			index:=index+1
+			j1:=jj
+			while(j1<n_cand-1) do
+				cand(j1):=cand(j1+1)
+				j1:=j1+1
+			end-do
+			n_cand:=n_cand-1
+	end-do
+end-do
+num_edges:=0
+forall(i,j in V|i<j) do
+		if(link(i,j)) then
+			num_edges:=num_edges+1
+			Edge(num_edges).i:=i
+			Edge(num_edges).j:=j
+			dist(i,j):=1
+			dist(j,i):=1
+		end-if
+end-do
+
+
+writeln('Num_edges ', num_edges)
+
+declarations
+	Edges=1.. num_edges
+       H=0.. n-k
+end-declarations
+
+! Floyd-Warshall
+forall(i1,i2 in V| i1<>i2) d(i1,i2):=dist(i1,i2)
+forall(i2 in V) do
+	forall(i1 in V| i1<>i2) do
+		forall(k1 in V|k1<>i2) do
+			d(i1,k1):=minlist(d(i1,k1), d(i1,i2)+d(i2,k1))
+		end-do
+	end-do
+end-do
+	
+maxdist:=0
+ndist1:=0
+ndist2:=0	
+forall(i1,i2 in V|i2>i1) do
+	if(d(i1,i2)>maxdist)then
+		maxdist:=d(i1,i2)
+		ndist1:=i1
+		ndist2:=i2
+	end-if
+end-do 
+icount:=0
+icmax:=0
+forall(i1 in V)do
+	if(grado(i1)=0) then
+		grado(i1):=1
+		writeln('no deberia pasar grado =0 para ', i1) 
+ 	end-if
+	if(grado(i1)=1) then
+	 	icount:=icount+1
+	end-if
+	if(grado(i1)>icmax) then
+		icmax:=grado(i1)
+	end-if
+end-do 
+writeln('grado max_teor=', n_grado, '  grado_max real=', icmax)
+
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
+! Formulation
+declarations
+	s: array(V) of mpvar			! Vertices in set S
+	t: array(V, V) of mpvar			! t(u,v)=1 iff v in class with representative u
+	class: array(V,C) of mpvar		! Auxiliary variables to label clases and identify their representatives
+	rep: array(V) of mpvar
+	z_ur: array(V,R,H) of mpvar
+	dif_minus: array(V,V,R) of mpvar
+	dif_plus: array(V,V,R) of mpvar
+	size: array(V) of mpvar
+
+	R2: linctr		! Labels of constraints
+	R3: array(V) of linctr
+	R4: array(V) of linctr
+end-declarations
+
+R2:=sum(u in V)s(u)>=1		! Constraints (2)
+s(1)=1
+
+forall(u in V) do
+	R3(u):=s(u)+sum(v in V|v<=u)t(v,u)=1		! Constraints (3)
+
+	forall(v in V| v<=u)do
+		t(v,u)+s(v)<=1				! Constraints (3')
+		t(v,u)<=t(v,v)	
+	end-do
+	R4(u):=sum(v in V|v>u)t(u,v)>=(k-1)*t(u,u)	! Constraints (4)
+end-do
+
+!Def n_ur
+forall(u in V, r in R) do
+	sum(h in H)h*z_ur(u,r,h)=sum(v in V|v<>u and d(u,v)=r)s(v)
+	sum(h in H)z_ur(u,r,h)=1
+end-do
+
+forall(u,v in V, r in R, h in H|v>u) do
+	t(u,v)+z_ur(u,r,h)<=1+z_ur(v,r,h)
+end-do
+
+forall(u in V) sum(v in V|v>=u)t(u,v)<=k*size(u)+(n-k)*(1-size(u))
+sum(u in V)size(u)>=1
+forall(u in V)do
+	size(u)<=t(u,u)
+end-do
+
+
+
+forall(u,v in V|u<v) do
+	forall(r in R) do
+		sum(h in H)h*(z_ur(u,r,h)- z_ur(v,r,h))<=(n-k)*dif_plus(u,v,r)
+		sum(h in H)h*(z_ur(v,r,h)- z_ur(u,r,h))<=(n-k)*dif_minus(u,v,r)
+		dif_plus(u,v,r)<=sum(h in H)h*(z_ur(u,r,h)-z_ur(v,r,h))+(n-k)*dif_minus(u,v,r)
+		dif_minus(u,v,r)<=sum(h in H)h*(z_ur(v,r,h)-z_ur(u,r,h))+(n-k)*dif_plus(u,v,r)
+		dif_plus(u,v,r)+dif_minus(u,v,r)<=1
+	end-do
+end-do 
+
+
+
+forall(u,v in V|u<v) do
+	t(u,u)+t(v,v)<= 1 + sum(r in R)dif_plus(u,v,r)+sum(r in R)dif_minus(u,v,r)
+end-do
+
+
+
+forall(u in V) do
+	t(u,u)=rep(u)	! To identify the representative of each class
+end-do
+
+FO:=sum(u in V)s(u)			! Objective function
+
+forall(u in V)s(u) is_binary
+forall(u,v in V)t(u,v) is_binary
+forall(u,v in V, r in R)dif_minus(u,v,r) is_binary
+forall(u,v in V, r in R)dif_plus(u,v,r) is_binary
+forall(u in V, r in R, h in H)z_ur(u,r,h) is_binary
+
+forall(u in V)rep(u) is_binary
+forall(u in V)size(u) is_binary
+
+forall(u in V, c in C)class(u,c) is_binary
+
+starttime:= gettime
+
+minimize(FO)
+cpu:=gettime-starttime 
+
+
+! To output solutions
+
+if(getprobstat=6) then
+	is_feas:=false
+	writeln('Not a feasible problem')
+elif(getprobstat=4) then
+	writeln('Best Bound: ', getparam("XPRS_BESTBOUND"))
+	if(getparam("XPRS_MIPBESTOBJVAL")>n) then
+		writeln('no feasible solution found')
+	else
+		writeln('optimality of best found solution not proven ', '|S|= ', getparam("XPRS_MIPBESTOBJVAL"))
+		forall(u in V) do
+			if(getsol(s(u))>0.5) then
+				write(' getsol ', u, ' ')
+			end-if
+		end-do
+		writeln
+	end-if
+else
+	writeln('Optimal solution found; |S|= ', getobjval)
+	write(' S={ ')
+	forall(u in V) do
+		 if(getsol(s(u))>0.5) then
+		    write(u, ' ')
+		 end-if
+	end-do
+	writeln('}')
+	writeln('Classes ')
+	forall(u in V|getsol(t(u,u))>0.5) do
+		 write(u, ': ')
+		 forall(v in V) do
+		 	  if(getsol(t(u,v))>0.5 or getsol(t(v,u))>0.5) then
+			  	write(v, ', ')
+			  end-if
+		end-do
+		writeln
+
+		write('    n_r: ')
+		forall(r in R) write(sum(h in H)h*getsol(z_ur(u,r,h)), ', ')
+				writeln
+	end-do
+end-if
+end-model
+
